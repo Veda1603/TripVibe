@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    background-color: #FAF8F5;
+    color: #1A2421;
+    font-family: 'Inter', 'Poppins', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.tv-card {
+  background: #FFFFFF;
+  border: 1px solid #ECE8E1;
+  box-shadow: 0 12px 32px -12px rgba(15, 61, 62, 0.08);
+}
+
+.tv-btn-primary {
+  background-color: #0F3D3E;
+  color: #FFFFFF;
+  transition: all 0.2s ease;
+}
+.tv-btn-primary:hover {
+  background-color: #14746F;
+}
+
+.tv-btn-accent {
+  background-color: #F59E0B;
+  color: #1A2421;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+.tv-btn-accent:hover {
+  background-color: #D97706;
+  color: #FFFFFF;
+}

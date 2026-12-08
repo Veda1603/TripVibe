@@ -1,0 +1,27 @@
+# Eclipse & IDE files
+.metadata/
+**/.metadata/
+.classpath
+.project
+.settings/
+.vscode/
+.idea/
+*.iml
+
+# Backend (Maven / Java)
+Backend/target/
+*.jar
+*.war
+*.log
+
+# Frontend (Node / Vite)
+Frontend/node_modules/
+Frontend/dist/
+Frontend/.env
+Frontend/.env.local
+
+# Temporary & OS files
+all_project_files.txt
+project_structure.txt
+.DS_Store
+Thumbs.db
