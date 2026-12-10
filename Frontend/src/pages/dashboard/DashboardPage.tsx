@@ -1,258 +1,286 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BedDouble,
+  ArrowRight,
+  Briefcase,
   Calendar,
   CheckCircle2,
-  Clock,
-  PlusCircle,
-  ArrowRight,
-  XCircle,
-  Wallet,
+  Compass,
+  IndianRupee,
+  Loader2,
+  MapPin,
+  Plus,
+  Sparkles,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../hooks/useAuth';
-import { formatDateRange, formatINR } from '../../utils/travelCatalog';
-import type { Booking, Trip } from '../../types/tripvibe';
+import { StudioHeroBanner, TripCoverThumbnail } from '../../components/TripVisualBanner';
+import { formatINR } from '../../utils/travelCatalog';
+
+interface TripItem {
+  tripId?: number;
+  id?: number;
+  title: string;
+  startDate: string;
+  endDate: string;
+  status?: string;
+  budget?: number;
+  totalBudget?: number;
+  destination?: {
+    destinationId?: number;
+    name?: string;
+    country?: string;
+    imageUrl?: string;
+  };
+}
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [trips, setTrips] = useState<Trip[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [todayIso] = useState(() => new Date().toISOString().split('T')[0]);
+  const [trips, setTrips] = useState<TripItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+
+  const firstName = useMemo(() => {
+    const rawName = (user as { name?: string } | null)?.name || '';
+    return rawName.trim().split(' ')[0] || 'Explorer';
+  }, [user]);
 
   useEffect(() => {
-    const loadDashboard = async () => {
+    let cancelled = false;
+
+    const fetchTrips = async () => {
+      setLoading(true);
+      setError('');
       try {
-        const [tripRes, bookingRes] = await Promise.all([
-          axiosClient.get<Trip[]>('/trips/my'),
-          axiosClient.get<Booking[]>('/bookings/my'),
-        ]);
-        setTrips(tripRes.data);
-        setBookings(bookingRes.data);
+        const res = await axiosClient.get<TripItem[]>('/trips');
+        if (!cancelled) {
+          setTrips(Array.isArray(res.data) ? res.data : []);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const apiErr = err as { response?: { data?: { message?: string } } };
+          setError(apiErr.response?.data?.message || 'Unable to load your trips right now.');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    loadDashboard();
+
+    fetchTrips();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const upcomingTrips = trips
-    .filter((t) => t.status === 'PLANNED')
-    .sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const completedTrips = trips.filter((t) => t.status === 'COMPLETED');
-  const cancelledTrips = trips.filter((t) => t.status === 'CANCELLED');
+  const stats = useMemo(() => {
+    const totalTrips = trips.length;
+    const completedTrips = trips.filter(
+      (t) => (t.status || '').toUpperCase() === 'COMPLETED'
+    ).length;
+    const activeTrips = trips.filter((t) => {
+      const st = (t.status || 'PLANNED').toUpperCase();
+      return st !== 'COMPLETED' && st !== 'CANCELLED';
+    }).length;
+    const totalBudget = trips.reduce(
+      (sum, t) => sum + Number(t.budget ?? t.totalBudget ?? 0),
+      0
+    );
 
-  const nextTrip =
-    upcomingTrips.find((t) => t.endDate >= todayIso) || upcomingTrips[0] || null;
+    return { totalTrips, completedTrips, activeTrips, totalBudget };
+  }, [trips]);
 
-  const activeBookings = bookings.filter((b) => b.status === 'CONFIRMED');
-  const totalHotelSpend = activeBookings.reduce((sum, b) => sum + Number(b.totalAmount), 0);
+  const recentTrips = useMemo(() => {
+    return [...trips]
+      .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''))
+      .slice(0, 3);
+  }, [trips]);
 
   return (
-    <div className="space-y-8">
-      {/* Welcome Header */}
-      <div className="rounded-3xl bg-[#0F3D3E] text-white p-7 sm:p-9 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
-            🇮🇳 Traveler Studio · {trips.length} Total {trips.length === 1 ? 'Trip' : 'Trips'}
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-bold mt-1">
-            Welcome back, {user?.name || 'Traveler'}
-          </h1>
-          <p className="text-sm text-slate-300 mt-1">
-            Track upcoming Indian getaways, day-by-day itineraries, confirmed stays, and ₹ trip budgets.
-          </p>
-        </div>
-
-        <Link
-          to="/create-trip"
-          className="px-5 py-3 rounded-2xl tv-btn-accent text-sm inline-flex items-center gap-2 shrink-0"
-        >
-          <PlusCircle className="w-4 h-4" />
-          Plan New Trip
-        </Link>
-      </div>
-
-      {/* 4 KPI Cards: Upcoming, Completed, Cancelled, Hotel Spend */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="tv-card rounded-3xl p-5">
-          <div className="w-10 h-10 rounded-2xl bg-[#14746F]/15 text-[#14746F] flex items-center justify-center mb-3">
-            <Clock className="w-5 h-5" />
-          </div>
-          <p className="text-xs font-semibold text-slate-500">Upcoming Trips</p>
-          <p className="text-2xl font-extrabold text-[#0F3D3E] mt-0.5">{upcomingTrips.length}</p>
-        </div>
-
-        <div className="tv-card rounded-3xl p-5">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <p className="text-xs font-semibold text-slate-500">Completed Trips</p>
-          <p className="text-2xl font-extrabold text-[#0F3D3E] mt-0.5">{completedTrips.length}</p>
-        </div>
-
-        <div className="tv-card rounded-3xl p-5">
-          <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
-            <XCircle className="w-5 h-5" />
-          </div>
-          <p className="text-xs font-semibold text-slate-500">Cancelled Trips</p>
-          <p className="text-2xl font-extrabold text-[#0F3D3E] mt-0.5">{cancelledTrips.length}</p>
-        </div>
-
-        <div className="tv-card rounded-3xl p-5">
-          <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-3">
-            <Wallet className="w-5 h-5" />
-          </div>
-          <p className="text-xs font-semibold text-slate-500">
-            Active Stays ({activeBookings.length})
-          </p>
-          <p className="text-2xl font-extrabold text-[#0F3D3E] mt-0.5">
-            {formatINR(totalHotelSpend)}
-          </p>
-        </div>
-      </div>
-
-      {/* Next Upcoming Travel Date Banner */}
-      {nextTrip && (
-        <div className="tv-card rounded-3xl p-6 border-l-4 border-l-[#F59E0B] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-2xl bg-[#0F3D3E] text-[#F59E0B] flex items-center justify-center shrink-0">
-              <Calendar className="w-5 h-5" />
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F6F2EB] py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto">
+        <StudioHeroBanner
+          eyebrow="Traveler Studio"
+          title={`Welcome back, ${firstName}`}
+          subtitle="Track your upcoming Indian itineraries, confirmed hotel stays, and INR trip budgets in one place."
+          action={
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/explore"
+                className="inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold px-4 py-3 text-sm transition"
+              >
+                <Compass className="w-4 h-4 text-[#F59E0B]" />
+                Explore India
+              </Link>
+              <Link
+                to="/trips/new"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#0F3D3E] font-bold px-5 py-3 text-sm shadow-md transition"
+              >
+                <Plus className="w-4 h-4" />
+                Plan New Trip
+              </Link>
             </div>
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#14746F]">
-                Next Upcoming Journey
+          }
+        />
+
+        {/* Key Metrics */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-9">
+          <div className="rounded-2xl bg-[#FDFBF7] border border-[#E6DFD3] p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Total Trips
               </span>
-              <h2 className="text-lg font-bold text-[#0F3D3E]">{nextTrip.title}</h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {formatDateRange(nextTrip.startDate, nextTrip.endDate)}
-              </p>
+              <span className="w-9 h-9 rounded-xl bg-[#0F3D3E]/10 text-[#0F3D3E] flex items-center justify-center">
+                <Briefcase className="w-4 h-4" />
+              </span>
             </div>
+            <p className="mt-3 text-3xl font-bold text-[#0F3D3E]">{stats.totalTrips}</p>
+            <p className="mt-1 text-xs text-slate-500">Saved across India</p>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              to={`/trips/${nextTrip.tripId}/itinerary`}
-              className="px-4 py-2 rounded-xl tv-btn-primary text-xs font-semibold"
-            >
-              Open Itinerary
-            </Link>
-            <Link
-              to={`/trips/${nextTrip.tripId}/expenses`}
-              className="px-4 py-2 rounded-xl bg-[#FAF8F5] border border-[#ECE8E1] text-[#0F3D3E] text-xs font-semibold hover:bg-[#EFECE6]"
-            >
-              ₹ Budget
-            </Link>
+          <div className="rounded-2xl bg-[#FDFBF7] border border-[#E6DFD3] p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Upcoming &amp; Active
+              </span>
+              <span className="w-9 h-9 rounded-xl bg-[#F59E0B]/15 text-[#B45309] flex items-center justify-center">
+                <Calendar className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="mt-3 text-3xl font-bold text-[#0F3D3E]">{stats.activeTrips}</p>
+            <p className="mt-1 text-xs text-slate-500">Ready for departure</p>
+          </div>
+
+          <div className="rounded-2xl bg-[#FDFBF7] border border-[#E6DFD3] p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Planned Budgets
+              </span>
+              <span className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center">
+                <IndianRupee className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="mt-3 text-3xl font-bold text-[#0F3D3E]">
+              {formatINR(stats.totalBudget)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Combined INR allocation</p>
+          </div>
+
+          <div className="rounded-2xl bg-[#FDFBF7] border border-[#E6DFD3] p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Completed
+              </span>
+              <span className="w-9 h-9 rounded-xl bg-[#0F3D3E]/10 text-[#0F3D3E] flex items-center justify-center">
+                <CheckCircle2 className="w-4 h-4" />
+              </span>
+            </div>
+            <p className="mt-3 text-3xl font-bold text-[#0F3D3E]">{stats.completedTrips}</p>
+            <p className="mt-1 text-xs text-slate-500">Finished journeys</p>
           </div>
         </div>
-      )}
 
-      {/* Recent Trips & Bookings */}
-      {loading ? (
-        <div className="h-48 rounded-3xl bg-slate-200/70 animate-pulse" />
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="tv-card rounded-3xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-[#0F3D3E]">Your Trips ({trips.length})</h2>
+        {/* Recent Trips Section */}
+        <div className="rounded-3xl bg-[#FDFBF7] border border-[#E6DFD3] p-6 sm:p-8 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
+                Recent Activity
+              </span>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0F3D3E] mt-0.5">
+                Your Latest Itineraries
+              </h2>
+            </div>
+
+            {trips.length > 0 && (
               <Link
                 to="/my-trips"
-                className="text-xs font-semibold text-[#14746F] flex items-center gap-1"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F3D3E] hover:text-[#F59E0B] transition"
               >
-                All Trips <ArrowRight className="w-3.5 h-3.5" />
+                View all trips ({trips.length})
+                <ArrowRight className="w-4 h-4" />
               </Link>
-            </div>
-            {trips.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No trips created yet. Start by planning your first Indian getaway!
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {trips.slice(0, 4).map((trip) => (
-                  <div
-                    key={trip.tripId}
-                    className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#ECE8E1] flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-[#0F3D3E] text-sm">{trip.title}</h3>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#ECE8E1] text-[#14746F]">
-                          {trip.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {formatDateRange(trip.startDate, trip.endDate)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Link
-                        to={`/trips/${trip.tripId}/itinerary`}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-[#ECE8E1] text-xs font-semibold text-[#0F3D3E] hover:bg-[#0F3D3E] hover:text-white transition-colors"
-                      >
-                        Itinerary
-                      </Link>
-                      <Link
-                        to={`/trips/${trip.tripId}/expenses`}
-                        className="px-3 py-1.5 rounded-xl bg-[#14746F]/10 text-[#14746F] text-xs font-semibold hover:bg-[#14746F] hover:text-white transition-colors"
-                      >
-                        Budget
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
             )}
           </div>
 
-          <div className="tv-card rounded-3xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-[#0F3D3E] flex items-center gap-2">
-                <BedDouble className="w-5 h-5 text-[#14746F]" />
-                Hotel Bookings
-              </h2>
-              <Link
-                to="/bookings"
-                className="text-xs font-semibold text-[#14746F] flex items-center gap-1"
-              >
-                Manage <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+          {loading ? (
+            <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-2">
+              <Loader2 className="w-7 h-7 animate-spin text-[#0F3D3E]" />
+              <span className="text-sm">Loading your travel studio...</span>
             </div>
-            {bookings.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                No hotel bookings yet. Explore stays across India to reserve one.
+          ) : error ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+              {error}
+            </div>
+          ) : recentTrips.length === 0 ? (
+            <div className="rounded-2xl bg-[#F6F2EB] border border-[#E6DFD3] p-8 sm:p-10 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#0F3D3E] text-[#F59E0B] flex items-center justify-center mx-auto mb-4">
+                <Sparkles className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-bold text-[#0F3D3E]">No trips planned yet</h3>
+              <p className="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
+                Explore Indian destinations with live weather and nearby hotels, or create your first custom itinerary now.
               </p>
-            ) : (
-              <div className="space-y-3">
-                {bookings.slice(0, 4).map((b) => (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  to="/explore"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0F3D3E] hover:bg-[#145052] text-white font-semibold px-5 py-2.5 text-sm transition"
+                >
+                  <MapPin className="w-4 h-4 text-[#F59E0B]" />
+                  Browse Indian Destinations
+                </Link>
+                <Link
+                  to="/trips/new"
+                  className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-[#EAE3D7] text-[#0F3D3E] border border-[#DDD5C7] font-semibold px-5 py-2.5 text-sm transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Create Custom Trip
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {recentTrips.map((trip, index) => {
+                const id = trip.tripId ?? trip.id ?? index;
+                const budget = Number(trip.budget ?? trip.totalBudget ?? 0);
+
+                return (
                   <div
-                    key={b.bookingId}
-                    className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#ECE8E1] flex items-center justify-between gap-3"
+                    key={id}
+                    className="group rounded-2xl bg-white border border-[#E6DFD3] p-4 shadow-xs hover:shadow-md transition flex flex-col justify-between"
                   >
                     <div>
-                      <h3 className="font-bold text-[#0F3D3E] text-sm">{b.hotel?.name}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {formatDateRange(b.checkIn, b.checkOut)} ·{' '}
-                        <strong>{formatINR(b.totalAmount)}</strong>
-                      </p>
+                      <TripCoverThumbnail
+                        title={trip.title}
+                        startDate={trip.startDate}
+                        endDate={trip.endDate}
+                        status={trip.status || 'PLANNED'}
+                        imageUrl={trip.destination?.imageUrl}
+                      />
+
+                      <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                        <span>Allocated Budget</span>
+                        <span className="font-bold text-sm text-[#0F3D3E]">
+                          {budget > 0 ? formatINR(budget) : 'Flexible'}
+                        </span>
+                      </div>
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
-                        b.status === 'CONFIRMED'
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-rose-100 text-rose-700'
-                      }`}
+
+                    <Link
+                      to={`/trips/${id}`}
+                      className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F6F2EB] hover:bg-[#0F3D3E] text-[#0F3D3E] hover:text-white font-semibold py-2.5 px-4 text-sm transition"
                     >
-                      {b.status}
-                    </span>
+                      Open Trip Studio
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
